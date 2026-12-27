@@ -1,0 +1,52 @@
+name: Z-IOT Gateway
+version: "1.0.1"
+slug: ziot_gateway
+url: "https://github.com/romolo49/ziot-gateway"
+description: "Passerelle locale Z-IOT CAM vers RTSP H.264/AAC. Projet de Romuald HAMARD."
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+init: true
+host_network: true
+host_dbus: true
+ingress: true
+ingress_port: 18790
+panel_icon: mdi:cctv
+panel_title: Z-IOT Gateway
+panel_admin: true
+options:
+  server_ip: "192.168.10.10"
+  camera_ip: "192.168.10.50"
+  camera_uid: "000000000000"
+  signaling_port: 18882
+  stun_port: 18883
+  rtp_port: 18884
+  local_video_port: 15004
+  local_audio_port: 15006
+  rtsp_port: 8556
+  rtsp_user: "ziot"
+  rtsp_password: ""
+  output_fps: 5
+  output_resolution: native
+  encoder_threads: 1
+  audio: true
+  ack_status: false
+schema:
+  server_ip: str
+  camera_ip: str
+  camera_uid: str
+  signaling_port: int
+  stun_port: int
+  rtp_port: int
+  local_video_port: int
+  local_audio_port: int
+  rtsp_port: int
+  rtsp_user: str
+  rtsp_password: password
+  output_fps: int(0,30)
+  output_resolution: list(native|640x480|320x240)
+  encoder_threads: int(1,4)
+  audio: bool
+  ack_status: bool

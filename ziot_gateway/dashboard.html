@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ziot-token" content="__TOKEN__">
+<title>Z-IOT Gateway</title>
+<style nonce="__NONCE__">
+:root{color-scheme:light dark;--bg:#f4f6f7;--panel:#fff;--text:#17252e;--muted:#60717b;--line:#dce4e8;--accent:#007b83;--accentText:#fff;--ok:#20774d;--warn:#946000;--soft:#eef5f5}
+@media(prefers-color-scheme:dark){:root{--bg:#151a20;--panel:#202831;--text:#e9f0f3;--muted:#a0b0bb;--line:#3a4651;--accent:#49b6bd;--accentText:#102020;--ok:#8cd6ac;--warn:#ffd37a;--soft:#28383e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:980px;margin:0 auto;padding:30px 24px 44px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:23px}
+h1{font-size:27px;letter-spacing:-.7px;margin:0}h2{font-size:18px;margin:0 0 15px}p{margin:0 0 12px}.muted{color:var(--muted);font-size:13px}.version{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:22px;box-shadow:0 2px 9px #00000006}.full{grid-column:1/-1}
+.status{display:flex;align-items:center;gap:9px;color:var(--muted);font-weight:600}.dot{width:10px;height:10px;background:var(--muted);border-radius:50%}.active .dot{background:var(--ok)}.active{color:var(--ok)}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:18px 0}.metric{border-top:1px solid var(--line);padding-top:10px}.metric b{display:block;font-size:17px;font-weight:650;word-break:break-word}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px}input,select{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;border-radius:8px;padding:10px 12px;min-height:42px}
+button{border:none;background:var(--accent);color:var(--accentText);font:inherit;font-weight:650;border-radius:8px;padding:10px 15px;cursor:pointer;min-height:42px}button.secondary{color:var(--text);background:var(--soft);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.headrow{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:9px}.headrow h2{margin:0}
+.device-list{display:flex;flex-direction:column;gap:8px;margin:13px 0}.device{display:flex;align-items:center;text-align:left;width:100%;gap:12px;padding:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:14px}.device.selected{border:2px solid var(--accent);padding:11px}.device span{display:block}.device .muted{font-weight:400}.device .signal{margin-left:auto;font-size:12px;white-space:nowrap}
+.notice{border-radius:8px;background:var(--soft);padding:11px 13px;font-size:13px;margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere}.notice.error{border:1px solid var(--warn);color:var(--warn)}.notice:empty{display:none}
+.confirm{display:flex;align-items:flex-start;gap:10px;font-weight:400;padding:10px 0}.confirm input{width:17px;min-height:17px;margin-top:3px;flex-shrink:0}.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.code{font:12px/1.6 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);padding:10px;border-radius:8px;overflow-wrap:anywhere;user-select:all;white-space:pre-wrap}.buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.primary-action{width:100%;margin-top:5px}.separator{border-top:1px solid var(--line);margin:18px 0}
+footer.footer{text-align:center;margin-top:24px}
+@media(max-width:690px){main{padding:18px 13px 26px}.grid{grid-template-columns:1fr;gap:12px}.panel{padding:17px}.full{grid-column:auto}h1{font-size:23px}.split{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header><div><h1>Z-IOT Gateway</h1><div class="muted">Passerelle locale • Projet de Romuald HAMARD</div></div><span class="version">v1.0.1</span></header>
+<div class="grid">
+<section class="panel">
+<h2>Passerelle vidéo</h2>
+<div id="stream" class="status" role="status"><span class="dot"></span><span id="streamText">Vérification…</span></div>
+<div class="metrics">
+<div class="metric"><span class="muted">Caméra configurée</span><b id="camIp">—</b><span id="uid" class="muted"></span></div>
+<div class="metric"><span class="muted">Serveur local</span><b id="serverIp">—</b><span id="port" class="muted"></span></div>
+<div class="metric"><span class="muted">Vidéo H.264</span><b id="video">—</b><span id="threads" class="muted"></span></div>
+<div class="metric"><span class="muted">Audio AAC</span><b id="audio">—</b><span id="frames" class="muted"></span></div>
+</div>
+<p class="muted">Les réglages vidéo et l’adresse IP restent dans l’onglet Configuration du module Home Assistant.</p>
+<div class="separator"></div>
+<h2>Flux RTSP</h2>
+<pre id="rtsp" class="code">—</pre>
+<p class="muted">Remplacer MOT_DE_PASSE par le mot de passe RTSP du module.</p>
+<div class="buttons"><button class="secondary" id="copy">Copier l’URL</button></div>
+<p id="copyInfo" class="muted" role="status"></p>
+</section>
+<section class="panel">
+<div class="headrow"><h2>Appairage Bluetooth</h2><button id="scan" class="secondary">Rechercher</button></div>
+<p class="muted">Uniquement pour installer ou reconfigurer la caméra. Une caméra fonctionnelle n’a pas besoin d’être réappairée.</p>
+<div id="scanInfo" class="notice" role="status">Activer le mode configuration de la caméra (ZIOTA_…) et fermer l’application Android.</div>
+<div id="devices" class="device-list"></div>
+<form id="provision">
+<label for="ssid">Nom du Wi-Fi (2,4 GHz)</label><input id="ssid" autocomplete="off" required maxlength="32" placeholder="Nom du réseau">
+<label for="wifiPassword">Mot de passe Wi-Fi</label><input id="wifiPassword" type="password" maxlength="64" autocomplete="new-password" placeholder="Non enregistré">
+<div class="split">
+<div><label for="endpoint">Serveur</label><input id="endpoint" readonly></div>
+<div><label for="timezone">Fuseau horaire</label><select id="timezone"><option value="60">France — UTC+1</option><option value="120">France — UTC+2</option><option value="0">UTC+0</option></select></div>
+</div>
+<label class="confirm"><input id="confirm" type="checkbox">Je confirme que ces paramètres remplaceront le Wi-Fi et le serveur mémorisés dans la caméra sélectionnée.</label>
+<button id="send" class="primary-action" type="submit" disabled>Envoyer les paramètres</button>
+</form>
+<div id="result" class="notice" role="status"></div>
+</section>
+</div><footer class="muted footer">Z-IOT Gateway 1.0.1 · Romuald HAMARD · Projet indépendant</footer></main>
+<script nonce="__NONCE__">
+"use strict";
+const $=id=>document.getElementById(id);
+const token=document.querySelector('meta[name=ziot-token]').content;
+let cfg=null, devices=[], selected=null, busy=false, serverBusy=false;
+const put=(id,t)=>{$(id).textContent=t;};
+function notify(id,text,error=false){put(id,text);$(id).classList.toggle("error",error);}
+function buttons(){
+ $("scan").disabled=busy||serverBusy||!cfg;
+ $("send").disabled=busy||serverBusy||!cfg||!selected||selected.uid!==cfg.camera_uid||!$("confirm").checked;
+}
+async function request(path,data){
+ const opts=data===undefined?{cache:"no-store"}:{method:"POST",headers:{"Content-Type":"application/json","X-Ziot-Token":token},body:JSON.stringify(data),cache:"no-store"};
+ const r=await fetch("./api/"+path,opts);
+ let obj;try{obj=await r.json();}catch(e){throw Error("Réponse Ingress invalide. Recharger la page.");}
+ if(!r.ok||obj.error)throw Error(obj.error||"Requête échouée.");return obj;
+}
+async function refresh(){
+ try{
+  const data=await request("status");cfg=data.config;serverBusy=data.busy;
+  const stream=data.stream;$("stream").classList.toggle("active",stream.active);
+  put("streamText",stream.active?"Flux vidéo actif":"En attente d’images");
+  put("camIp",cfg.camera_ip);put("uid",cfg.camera_uid);put("serverIp",cfg.server_ip);put("port","TCP "+cfg.signaling_port);
+  put("video",(cfg.output_fps||"Native")+" FPS • "+cfg.output_resolution);put("threads",cfg.encoder_threads+" thread(s)");
+  put("audio",cfg.audio?"Activé":"Désactivé");put("frames",stream.active?stream.frames+" images encodées":"");
+  $("endpoint").value=cfg.server_ip+":"+cfg.signaling_port;
+  put("rtsp","rtsp://"+cfg.rtsp_user+":MOT_DE_PASSE@"+cfg.server_ip+":"+cfg.rtsp_port+"/ziot");
+ }catch(e){put("streamText","Interface indisponible");$("stream").classList.remove("active");}
+ buttons();
+}
+function renderDevices(){
+ const list=$("devices");list.replaceChildren();
+ for(const dev of devices){
+  const b=document.createElement("button");b.type="button";b.className="device";
+  if(selected&&dev.address===selected.address)b.classList.add("selected");
+  const box=document.createElement("span");const name=document.createElement("span");name.textContent=dev.name;
+  const mac=document.createElement("span");mac.className="muted";mac.textContent=dev.address+(dev.uid!==cfg.camera_uid?" — autre caméra":"");
+  box.append(name,mac);const sig=document.createElement("span");sig.className="signal";
+  sig.textContent=dev.rssi===null?"Signal inconnu":dev.rssi+" dBm";
+  b.append(box,sig);b.disabled=dev.uid!==cfg.camera_uid;
+  b.addEventListener("click",()=>{selected=dev;$("confirm").checked=false;renderDevices();buttons();});
+  list.append(b);
+ }
+}
+$("scan").addEventListener("click",async()=>{
+ busy=true;selected=null;devices=[];$("confirm").checked=false;renderDevices();buttons();
+ notify("result","");notify("scanInfo","Recherche Bluetooth en cours…");
+ try {
+  const d=await request("scan",{});devices=d.devices;renderDevices();
+  notify("scanInfo",devices.length?devices.length+" caméra(s) détectée(s). Sélectionner la caméra configurée dans le module.":"Aucune caméra trouvée. Vérifier le mode Bluetooth.");
+ }catch(e){notify("scanInfo",e.message,true);}finally{busy=false;await refresh();}
+});
+$("confirm").addEventListener("change",buttons);
+$("provision").addEventListener("submit",async e=>{
+ e.preventDefault();if(!selected||!$("confirm").checked||busy)return;
+ busy=true;buttons();notify("result","Envoi Bluetooth en cours. Cela peut prendre une minute…");
+ let pw=$("wifiPassword").value;
+ try{
+  const data=await request("provision",{address:selected.address,ssid:$("ssid").value,password:pw,offset:Number($("timezone").value),confirm:true});
+  notify("result",data.message+" ("+data.written+"/"+data.total+" blocs)");
+ }catch(e){notify("result",e.message,true);}
+ finally{pw="";$("wifiPassword").value="";$("confirm").checked=false;selected=null;devices=[];renderDevices();busy=false;await refresh();}
+});
+$("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("rtsp").textContent);put("copyInfo","URL copiée.");}catch(e){put("copyInfo","Sélectionner et copier l’URL affichée.");}});
+$("timezone").value=String(-new Date().getTimezoneOffset())==="120"?"120":String(-new Date().getTimezoneOffset())==="0"?"0":"60";
+refresh();setInterval(refresh,5000);
+</script>
+</body></html>

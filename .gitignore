@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+*.log
+options.json
+mediamtx.yml
+*.key
+*.crt
+.DS_Store
+Thumbs.db

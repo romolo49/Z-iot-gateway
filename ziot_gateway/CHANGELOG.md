@@ -1,0 +1,34 @@
+# Historique
+
+## 1.0.1 — 27 décembre 2026
+Première édition publique proposée sous MIT.
+- Dépôt Home Assistant installable via la boutique, métadonnées et lien de documentation.
+- Documentation bilingue et politique de sécurité.
+- Guide PDF français mis à jour avec la procédure depuis le dépôt.
+- Pas de changement du protocole, du traitement vidéo/audio ni des ports par rapport à 1.0.0.
+- Validation physique 1.0.x encore à effectuer.
+
+## 1.0.0 — 27 décembre 2026
+Première édition de référence du projet indépendant de Romuald HAMARD.
+- Crédits dans l'interface, le manifeste et les journaux.
+- Logo, icône, documentation PDF et Markdown, tests unitaires reproductibles.
+- Valeurs par défaut de démonstration sans identifiants spécifiques à l'installation de développement.
+- SO_REUSEADDR sur la socket de signalisation TCP pour faciliter les redémarrages après fermeture de connexions ; ne permet pas de partager un port déjà occupé par un autre serveur.
+- Désactivation de Media-over-QUIC (MoQ), non requis par le projet.
+- Moteur de réception et transcodage conservés ; audio activé par défaut.
+- Un seul flux actif par instance. Pas de publication cloud, de flash ou de serveur RTSP natif en mode STA.
+- Validation locale des changements ; test physique de la V1.0 encore à effectuer.
+
+## 0.6.0
+- Interface Ingress, état du flux, recherche Bluetooth et configuration via BlueZ.
+- Détection et envoi BLE à la demande ; pas de scan permanent.
+- Version signalée fonctionnelle par Romuald HAMARD sur Raspberry Pi 5.
+
+## 0.5.0
+- Réglage cadence, résolution, nombre de threads H.264 et conservation audio AAC.
+
+## 0.4.0
+- Portage Home Assistant OS et serveur RTSP MediaMTX.
+
+## 0.3.0
+- Passerelle Python de signalisation, traitement STUN et relais RTP.
