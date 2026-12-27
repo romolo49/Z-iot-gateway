@@ -1,4 +1,4 @@
-# Z-IOT Gateway — édition 1.0.3
+# Z-IOT Gateway — édition 1.0.4
 
 **Projet initié, expérimenté et validé par Romuald HAMARD.** Développement assisté par ChatGPT.
 Préparation de version : 27 décembre 2026.
@@ -21,7 +21,7 @@ Dans la boutique Home Assistant OS, ajouter https://github.com/romolo49/Z-iot-ga
 
 ### Mise à jour V0.5/V0.6
 
-Sauvegarder et noter la configuration existante, arrêter le module et désactiver son watchdog le temps de l'opération. Remplacer les fichiers du même dossier `ziot_gateway`, recharger la boutique et mettre à jour vers 1.0.3. Ne pas désinstaller. Vérifier que les IP, UID, mot de passe et ports d'origine sont conservés avant de démarrer. Les valeurs de démonstration de la nouvelle archive ne doivent pas remplacer la configuration existante. Ne pas reconfigurer une caméra qui fonctionne.
+Sauvegarder et noter la configuration existante, arrêter le module et désactiver son watchdog le temps de l'opération. Remplacer les fichiers du même dossier `ziot_gateway`, recharger la boutique et mettre à jour vers 1.0.4. Ne pas désinstaller. Vérifier que les IP, UID, mot de passe et ports d'origine sont conservés avant de démarrer. Les valeurs de démonstration de la nouvelle archive ne doivent pas remplacer la configuration existante. Ne pas reconfigurer une caméra qui fonctionne.
 
 ## Documentation
 

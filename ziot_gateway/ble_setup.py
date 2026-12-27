@@ -93,6 +93,29 @@ def gatt_snapshot(objects, device_path):
     detail += "; caracteristiques: " + (", ".join(safe_uuid(u)+" ["+"/".join(f for f in flags if f in known_flags)+"]" for u,flags in chars[:20]) or "aucune")
     return target, bool(dev.get("Connected")), bool(dev.get("ServicesResolved")), detail
 
+def dbus_reason(exc):
+    """Expose known machine-readable BlueZ reasons, never raw D-Bus messages."""
+    name = str(getattr(exc,"get_dbus_name",lambda:"")() or "")
+    message = str(getattr(exc,"get_dbus_message",lambda:"")() or "").lower()
+    if not re.fullmatch(r"org\.(?:bluez|freedesktop\.DBus)\.Error\.[A-Za-z0-9_]+",name):
+        name = "Erreur D-Bus"
+    markers = ("le-connection-abort-by-local","le-connection-failed-to-be-established",
+               "le-connection-abort-by-remote","br-connection-profile-unavailable",
+               "connection refused","connection timed out","connection timeout",
+               "connection terminated","not connected","already connected",
+               "operation already in progress","in progress","not permitted",
+               "not authorized","not supported","not ready","input/output error",
+               "no reply","failed to initiate","software caused connection abort",
+               "resource temporarily unavailable","insufficient authentication",
+               "insufficient encryption","attribute not found","unlikely error",
+               "no route to host","device or resource busy")
+    reason = next((marker for marker in markers if marker in message),"")
+    # ATT error codes are allowed only as fixed-form hexadecimal status values.
+    if not reason:
+        match=re.search(r"(?<![a-z0-9])0x[0-9a-f]{2}(?![a-z0-9])",message)
+        reason=match.group(0) if match else ""
+    return name + (" : "+reason if reason else "")
+
 class BlueZ:
     def __init__(self):
         # Imports are deferred so tests and the web interface do not require radio access.
@@ -155,6 +178,51 @@ class BlueZ:
                 try: adapter.StopDiscovery(timeout=3)
                 except self.dbus.DBusException: pass
 
+    def connect_camera(self, path, dev):
+        """Retry only a failed connection, before any GATT write.
+
+        The retry holds a dedicated discovery session on the peripheral's
+        adapter. No global scanning/power changes, pairing, or cache deletion.
+        """
+        objects = self.objects()
+        if objects.get(path,{}).get(DEVICE,{}).get("Connected"):
+            raise SetupError("Camera deja connectee. Fermer l'application qui utilise le Bluetooth.")
+        try:
+            dev.Connect(timeout=15)
+            return
+        except self.dbus.DBusException as exc:
+            first = dbus_reason(exc)
+            if exc.get_dbus_name() not in ("org.bluez.Error.Failed","org.bluez.Error.ConnectionAttemptFailed"):
+                raise SetupError("Connexion BLE : "+first+". Aucun parametre envoye.") from None
+        self.pump(0.7)
+        objects = self.objects()
+        state = objects.get(path,{}).get(DEVICE,{})
+        if not state or state.get("Connected"):
+            raise SetupError("Connexion BLE : "+first+". Etat de connexion modifie ; aucun parametre envoye.") 
+        adapter_path = str(state.get("Adapter","")) or path.rsplit("/",1)[0]
+        if adapter_path != path.rsplit("/",1)[0] or ADAPTER not in objects.get(adapter_path,{}):
+            raise SetupError("Connexion BLE : "+first+". Adaptateur non identifie ; aucun parametre envoye.")
+        adapter = self.iface(adapter_path,ADAPTER)
+        started = False
+        try:
+            try:
+                adapter.SetDiscoveryFilter(self.dbus.Dictionary({"Transport":self.dbus.String("le")},signature="sv"),timeout=3)
+                adapter.StartDiscovery(timeout=3)
+                started = True
+                self.pump(0.7)
+            except self.dbus.DBusException as exc:
+                raise SetupError("Connexion BLE : "+first+". Relance de recherche : "+dbus_reason(exc)+". Aucun parametre envoye.") from None
+            if self.objects().get(path,{}).get(DEVICE,{}).get("Connected"):
+                raise SetupError("Connexion BLE : camera deja connectee avant la relance ; aucun parametre envoye.")
+            try:
+                dev.Connect(timeout=15)
+            except self.dbus.DBusException as exc:
+                raise SetupError("Connexion BLE impossible (2 essais) : "+first+" / "+dbus_reason(exc)+". Aucun parametre envoye.") from None
+        finally:
+            if started:
+                try: adapter.StopDiscovery(timeout=3)
+                except self.dbus.DBusException: pass
+
     def send(self, mac, uid, payload):
         validate_target(mac, uid)
         found = [d for d in self.scan(5) if d["address"].upper() == mac.upper() and d["uid"] == uid]
@@ -177,9 +245,11 @@ class BlueZ:
                 # Count notifications; never expose their contents.
                 notifications.append(1)
         match = None
+        phase = "Connexion BLE"
         try:
-            dev.Connect(timeout=18)
+            self.connect_camera(path,dev)
             connected = True
+            phase = "Decouverte GATT"
             end = time.monotonic()+22
             target = None
             previous = None
@@ -202,20 +272,23 @@ class BlueZ:
             if not target:
                 raise SetupError("Service GATT Z-IOT incomplet ou incompatible. Aucun parametre envoye. Diagnostic : "+detail)
             write_path, notify, write_type = target
+            phase = "Ouverture des caracteristiques GATT"
             write = self.iface(write_path, CHAR)
             notify_iface = self.iface(notify, CHAR)
             match = self.bus.add_signal_receiver(signal_changed, signal_name="PropertiesChanged",
                        dbus_interface="org.freedesktop.DBus.Properties", path=notify, bus_name=BLUEZ)
+            phase = "Activation des notifications GATT"
             notify_iface.StartNotify(timeout=5)
             notified = True
             self.pump(0.2)
+            phase = "Ecriture GATT"
             for i, chunk in enumerate(chunks):
                 try:
                     write.WriteValue(self.dbus.Array(chunk, signature="y"),
                         self.dbus.Dictionary({"type":self.dbus.String(write_type)}, signature="sv"), timeout=5)
                     count += 1
                 except self.dbus.DBusException as exc:
-                    name = exc.get_dbus_name() or "Erreur BlueZ"
+                    name = dbus_reason(exc)
                     if i == len(chunks)-1:
                         return {"result":"uncertain", "written":count,"total":len(chunks),
                             "message":"Derniere ecriture non confirmee ("+name+"). Verifier le retour du flux avant de recommencer."}
@@ -224,11 +297,16 @@ class BlueZ:
             self.pump(1.0)
             return {"result":"sent","written":count,"total":len(chunks),"notifications":len(notifications),
                     "message":"Parametres transmis (mode "+write_type+"). Attendre la reconnexion Wi-Fi et verifier le flux. Ce n'est pas une confirmation de configuration."}
+        except self.dbus.DBusException as exc:
+            suffix = "Aucun parametre envoye." if count == 0 else f"{count}/{len(chunks)} blocs acceptes. Verifier le flux avant de recommencer."
+            raise SetupError(phase+" : "+dbus_reason(exc)+". "+suffix) from None
         finally:
             if notified:
                 try: notify_iface.StopNotify(timeout=2)
                 except self.dbus.DBusException: pass
-            if match is not None: match.remove()
+            if match is not None:
+                try: match.remove()
+                except self.dbus.DBusException: pass
             if connected:
                 try: dev.Disconnect(timeout=3)
                 except self.dbus.DBusException: pass
@@ -257,7 +335,7 @@ if __name__ == "__main__":
         sys.exit(1)
     except Exception as exc:
         # Never log SSID/password, bytes, full D-Bus exception or traceback.
-        name = getattr(exc,"get_dbus_name", lambda:"")()
+        name = dbus_reason(exc) if hasattr(exc,"get_dbus_name") else ""
         print(json.dumps({"error":"Bluetooth/configuration indisponible ("+type(exc).__name__+
              (": "+name if name else "")+"). Consulter l'integration Bluetooth de Home Assistant."}))
         sys.exit(1)

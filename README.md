@@ -1,7 +1,7 @@
 # Z-IOT Gateway for Home Assistant
 
 [![MIT license](https://img.shields.io/badge/license-MIT-087f83.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.3-102e3a.svg)](ziot_gateway/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.4-102e3a.svg)](ziot_gateway/CHANGELOG.md)
 
 [![Add the Z-IOT Gateway repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fromolo49%2FZ-iot-gateway)
 
@@ -33,7 +33,7 @@ Z-IOT Gateway permet de connecter certaines caméras A9 Z-IOT CAM à Home Assist
 
 | Device | Firmware | Validation |
 |---|---|---|
-| A9 Z-IOT CAM / TXW817 | TXW817_D_V1.0.1.37 | V0.6 reported working on Raspberry Pi 5 / HA OS by Romuald HAMARD. V1.0–1.0.3 changes checked locally; hardware retest pending. |
+| A9 Z-IOT CAM / TXW817 | TXW817_D_V1.0.1.37 | V0.6 reported working on Raspberry Pi 5 / HA OS by Romuald HAMARD. V1.0–1.0.4 changes checked locally; hardware retest pending. |
 | Other A9/X5 variants | Other | Not established; reports welcome. |
 | amd64 | Architecture declared | Physical validation pending. |
 

@@ -1,5 +1,11 @@
 # Historique
 
+## 1.0.4 — Diagnostic des échecs Bluetooth
+- Indique précisément la phase : connexion BLE, découverte GATT, ouverture, abonnement aux notifications ou écriture (bloc concerné). Motifs BlueZ connus affichés sans données sensibles.
+- Une seule nouvelle tentative de connexion sur échec BlueZ, avant tout envoi de paramètres, en maintenant une session de découverte appartenant au module sur l’adaptateur concerné. N’interrompt pas la découverte des autres clients.
+- Pas de réécriture automatique des paramètres après un échec d’écriture ou une réponse incertaine.
+- 36 tests locaux réussis ; validation physique BLE encore nécessaire.
+
 ## 1.0.3 — Compatibilité Bluetooth
 - Recherche GATT étendue (22 secondes), prise en charge des écritures avec ou sans réponse selon les flags BlueZ et des notifications/indications.
 - Repli sur la hiérarchie des chemins d’objets en l’absence de propriété parent ; correspondances strictes des UUID, sans écriture sur un autre appareil.
