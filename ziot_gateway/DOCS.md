@@ -1,4 +1,4 @@
-# Z-IOT Gateway 1.0.1 — Guide d’installation et d’exploitation
+# Z-IOT Gateway 1.0.2 — Guide d’installation et d’exploitation
 
 **Romuald HAMARD** — initiateur et porteur du projet. Édition du 27 décembre 2026.
 
@@ -50,7 +50,7 @@ Home Assistant OS avec la boutique d’applications, accès au dossier local_app
 
 ## Installation depuis le dépôt GitHub
 
-Dans la boutique Home Assistant OS, ajouter le dépôt <link href="https://github.com/romolo49/ziot-gateway" color="#087F83">github.com/romolo49/ziot-gateway</link>, puis installer le module. Si une ancienne instance locale existe, arrêter celle-ci, désactiver son watchdog et son démarrage automatique, puis reporter ses options dans la nouvelle instance. Ne jamais démarrer les deux à la fois.
+Dans la boutique Home Assistant OS, ajouter le dépôt <link href="https://github.com/romolo49/Z-iot-gateway" color="#087F83">github.com/romolo49/Z-iot-gateway</link>, puis installer le module. Si une ancienne instance locale existe, arrêter celle-ci, désactiver son watchdog et son démarrage automatique, puis reporter ses options dans la nouvelle instance. Ne jamais démarrer les deux à la fois.
 
 ## Installation locale (alternative)
 
@@ -58,7 +58,7 @@ Dans la boutique Home Assistant OS, ajouter le dépôt <link href="https://githu
 
 **02.** Ouvrir **Paramètres → Applications / Modules complémentaires → Boutique**. Dans le menu, recharger la boutique. Choisir Z-IOT Gateway dans les applications locales et installer.
 
-**03.** Dans Configuration, remplacer les adresses de démonstration et l’UID par les valeurs réelles. Indiquer un mot de passe RTSP d’au moins huit caractères. Enregistrer et démarrer.
+**03.** Démarrer et ouvrir l’interface Web. Vérifier l’IP proposée de Home Assistant, renseigner ou sélectionner l’UID en BLE, créer un mot de passe RTSP d’au moins huit caractères. Renseigner l’IP caméra si connue. Enregistrer puis redémarrer le module. L’interface reste accessible même si la passerelle ne peut pas démarrer.
 
 **04.** Ouvrir les journaux puis **Ouvrir l’interface Web**. Activer l’affichage dans la barre latérale si souhaité. Configurer la caméra en BLE si nécessaire (page 4).
 
@@ -66,14 +66,16 @@ Dans la boutique Home Assistant OS, ajouter le dépôt <link href="https://githu
 
 **01.** Conserver l’ancienne archive, sauvegarder le module et noter ses options (IP, UID, ports et mot de passe). Arrêter le module et désactiver son watchdog pendant la mise à jour.
 
-**02.** Remplacer les fichiers dans le même dossier ziot_gateway. Ne pas désinstaller ni créer un deuxième module. Recharger la boutique et mettre à jour vers 1.0.1.
+**02.** Remplacer les fichiers dans le même dossier ziot_gateway. Ne pas désinstaller ni créer un deuxième module. Recharger la boutique et mettre à jour vers 1.0.2.
 
-**03.** Vérifier que les paramètres existants sont conservés, puis démarrer. Les valeurs d’exemple 192.168.10.x et 000000000000 ne remplacent pas la configuration actuelle.
+**03.** Vérifier que les paramètres existants sont conservés, puis démarrer. Les champs vides par défaut ne doivent pas remplacer la configuration actuelle.
 
 > **Caméra déjà fonctionnelle ?** — Aucun nouvel appairage BLE, changement de port, modification de go2rtc ni de Frigate n’est requis. Tester d’abord le flux actuel, le son et les journaux.
 
 
 # 03. Configuration Bluetooth
+
+Depuis la 1.0.2, une caméra détectée peut remplir le champ UID de l’assistant. Enregistrer la configuration et redémarrer avant l’envoi BLE. Si l’IP caméra était inconnue, la relever dans le routeur après l’appairage, la renseigner, enregistrer et redémarrer. Les options sont enregistrées via l’API du Supervisor. En cas d’échec, utiliser l’onglet Configuration de Home Assistant. Le mot de passe RTSP existant est conservé si le champ reste vide.
 
 Le serveur BlueZ du Raspberry Pi est utilisé via D-Bus. L’interface Web est accessible depuis Home Assistant et n’exécute la recherche Bluetooth que sur demande.
 
@@ -81,7 +83,7 @@ Le serveur BlueZ du Raspberry Pi est utilisé via D-Bus. L’interface Web est a
 
 **01.** Mettre la caméra en mode de configuration selon sa notice. Rechercher une annonce nommée **ZIOTA_…**. Fermer Open ZIOT ou nRF Connect pour libérer une éventuelle connexion BLE.
 
-**02.** Dans l’interface, cliquer sur **Rechercher**. L’identifiant révélé par l’annonce correspond à camera_uid (12 chiffres). Si vous ne le connaissez pas, il est possible de démarrer la passerelle avec l’UID de démonstration et de chercher l’annonce, puis de saisir l’UID réel dans les options et de redémarrer.
+**02.** Dans l’interface, cliquer sur **Rechercher**. L’identifiant révélé par l’annonce correspond à camera_uid (12 chiffres). Si vous ne le connaissez pas, sélectionner l’annonce dans l’interface Web, enregistrer l’UID dans l’assistant et redémarrer le module.
 
 **03.** Sélectionner la caméra correspondant au camera_uid configuré dans le module. Saisir le SSID et le mot de passe Wi-Fi. Le serveur et le port sont repris des options du module. Choisir le fuseau (UTC+1 hiver ou UTC+2 été en France).
 
@@ -100,13 +102,13 @@ Solution de secours : utiliser l’application Open ZIOT Android en renseignant 
 
 # 04. Référence des paramètres
 
-Valeurs par défaut de démonstration. Sur une installation existante, conserver ses propres paramètres. Les ports doivent être distincts et libres sur Home Assistant.
+Exemples pour les IP et l’UID, vides par défaut. Sur une installation existante, conserver ses propres paramètres. Les ports doivent être distincts et libres sur Home Assistant.
 
 | Paramètre | Défaut | Description |
 | --- | --- | --- |
 | server_ip | 192.168.10.10 | Adresse IPv4 LAN de Home Assistant. |
 | camera_ip | 192.168.10.50 | Adresse IPv4 de la caméra, idéalement réservée par DHCP. |
-| camera_uid | 000000000000 | À remplacer par l’UID de 12 chiffres, visible en BLE. |
+| camera_uid | vide | À remplacer par l’UID de 12 chiffres, visible en BLE. |
 | signaling_port | 18882 | TCP : connexion initiée par la caméra. |
 | stun_port | 18883 | UDP : échange STUN. |
 | rtp_port | 18884 | UDP : réception RTP vidéo et audio. |

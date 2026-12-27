@@ -14,22 +14,42 @@ from pathlib import Path
 
 def log(*a): print(*a, flush=True)
 
-def options():
-    o = json.loads(Path("/data/options.json").read_text())
+def validate_options(o, *, allow_missing_camera=False):
+    o = dict(o)
     for k in ("server_ip", "camera_ip"):
-        o[k] = str(ipaddress.IPv4Address(o[k]))
-    if not re.fullmatch(r"[0-9]{12}", o["camera_uid"]):
+        if k == "camera_ip" and allow_missing_camera and not o.get(k):
+            continue
+        try:
+            ip = ipaddress.IPv4Address(o.get(k, ""))
+        except (ValueError, TypeError):
+            raise ValueError(f"{k}: renseigner une adresse IPv4.")
+        if ip.is_unspecified or ip.is_loopback or ip.is_multicast or ip.is_link_local:
+            raise ValueError(f"{k}: renseigner une adresse IPv4 locale utilisable.")
+        o[k] = str(ip)
+    # Check that the selected address actually belongs to the HA host.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind((o["server_ip"], 0))
+    except OSError:
+        raise ValueError("server_ip: adresse absente du serveur Home Assistant. Corriger la configuration.") from None
+    if o.get("camera_ip") == o["server_ip"]:
+        raise ValueError("camera_ip doit etre differente de server_ip.")
+    if not isinstance(o.get("camera_uid"), str) or not re.fullmatch(r"[0-9]{12}", o["camera_uid"]) or o["camera_uid"] == "000000000000":
         raise ValueError("camera_uid: 12 chiffres attendus")
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", o["rtsp_user"]) or o["rtsp_user"] == "any":
         raise ValueError("rtsp_user: lettres/chiffres/._- (pas 'any')")
     if len(o["rtsp_password"]) < 8:
         raise ValueError("Definir rtsp_password (8 caracteres minimum) dans Configuration avant de demarrer.")
     keys = ("signaling_port","stun_port","rtp_port","local_video_port","local_audio_port","rtsp_port")
-    ports = [int(o[k]) for k in keys]
+    ports = [o[k] for k in keys]
+    if any(type(n) is not int for n in ports):
+        raise ValueError("Ports entiers requis.")
     if any(not 1024 <= n <= 65534 for n in ports) or len(set(ports)) != len(ports):
         raise ValueError("Ports distincts entre 1024 et 65534 requis.")
     # FFmpeg allocates the next adjacent port for RTCP.
     occupied = ports + [o["local_video_port"]+1, o["local_audio_port"]+1]
+    if 18790 in occupied:
+        raise ValueError("Port 18790 reserve a Ingress.")
     if len(set(occupied)) != len(occupied):
         raise ValueError("Conflit entre ports RTP et RTCP adjacents.")
     o.setdefault("output_fps", 5)
@@ -42,6 +62,9 @@ def options():
     if not isinstance(o["encoder_threads"], int) or not 1 <= o["encoder_threads"] <= 4:
         raise ValueError("encoder_threads: 1 a 4")
     return o
+
+def options():
+    return validate_options(json.loads(Path("/data/options.json").read_text()))
 
 def config_media(o):
     return {
@@ -110,43 +133,32 @@ def on_signal(*_):
     global STOP
     STOP=True
 
-def main():
-    signal.signal(signal.SIGTERM,on_signal)
-    signal.signal(signal.SIGINT,on_signal)
-    o=options()
-    os.umask(0o077)
+def publish_status(active=False, frames=0, state="waiting", message=""):
+    try:
+        path=Path("/tmp/ziot/status.json")
+        tmp=path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"active":active,"frames":frames,"at":time.time(),
+                                   "state":state,"message":message}))
+        tmp.replace(path)
+    except OSError:
+        pass
+
+def run_gateway(o):
     temp=Path("/tmp/ziot")
-    temp.mkdir(exist_ok=True)
     sdp=temp/"camera.sdp"
     sdp.unlink(missing_ok=True)
     cfg=temp/"mediamtx.yml"
     cfg.write_text(json.dumps(config_media(o),indent=2))
     cfg.chmod(0o600)
-    media=gate=ff=web=None
-    status_path=temp/"status.json"
-    def publish_status(active,frames=0):
-        # Optional UI telemetry must never interrupt the video gateway.
-        try:
-            tmp=status_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"active":active,"frames":frames,"at":time.time()}))
-            tmp.replace(status_path)
-        except OSError:
-            pass
-    publish_status(False)
+    media=gate=ff=None
+    publish_status(state="starting")
 
     try:
-        log("=== Z-IOT Gateway Home Assistant V1.0.1 ===")
+        log("=== Z-IOT Gateway Home Assistant V1.0.2 ===")
         log("Projet initie par Romuald HAMARD - passerelle independante")
         log("Video:", o["output_fps"] or "native", "fps;", o["output_resolution"], "; encodeur threads:", o["encoder_threads"], "; audio:", o["audio"])
         log("Camera:",o["camera_ip"],"; serveur:",o["server_ip"])
         log(f"RTSP : rtsp://{o['rtsp_user']}:***@{o['server_ip']}:{o['rtsp_port']}/ziot")
-        try:
-            if 18790 in [o[k] for k in ("rtsp_port","signaling_port","stun_port","rtp_port","local_video_port","local_audio_port")]:
-                log("Port Ingress 18790 occupe par un reglage passerelle; interface non demarree.")
-            else:
-                web=subprocess.Popen([sys.executable,"-u","/opt/ziot/web_ui.py"])
-        except OSError:
-            log("Interface Bluetooth non demarree; le flux video reste disponible.")
         media=subprocess.Popen(["/usr/local/bin/mediamtx",str(cfg)])
         deadline=time.monotonic()+15
         while not STOP:
@@ -193,7 +205,7 @@ def main():
                         last_frame=value
                         last_progress=time.monotonic()
                         if last_progress>=next_status:
-                            publish_status(True,last_frame)
+                            publish_status(True,last_frame,state="running")
                             next_status=last_progress+3
                         if last_progress>=next_log:
                             log("RTSP actif; images transcodees :",last_frame)
@@ -208,7 +220,37 @@ def main():
                 time.sleep(3)
     finally:
         publish_status(False)
-        for proc in (web,ff,gate,media): terminate(proc)
+        for proc in (ff,gate,media): terminate(proc)
+
+def main():
+    signal.signal(signal.SIGTERM,on_signal)
+    signal.signal(signal.SIGINT,on_signal)
+    os.umask(0o077)
+    Path("/tmp/ziot").mkdir(exist_ok=True)
+    publish_status(state="starting")
+    web = subprocess.Popen([sys.executable,"-u","/opt/ziot/web_ui.py"])
+    try:
+        try:
+            o=options()
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            message = str(exc) if type(exc) is ValueError else "Configuration incomplete. Verifier les options Home Assistant."
+            publish_status(state="setup",message=message)
+            log("Configuration requise:",message)
+        else:
+            try:
+                run_gateway(o)
+            except Exception:
+                # The child processes report their diagnostics in the addon log.
+                message="Passerelle indisponible. Verifier les IP, les ports et le journal, puis redemarrer le module."
+                log("ERREUR:",message)
+                publish_status(state="error",message=message)
+        # Keep Ingress available even if the gateway cannot start.
+        while not STOP:
+            if web.poll() is not None:
+                raise RuntimeError("Interface Ingress arretee. Verifier le port 18790.")
+            time.sleep(0.5)
+    finally:
+        terminate(web)
 
 if __name__=="__main__":
     try: main()

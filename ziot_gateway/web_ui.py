@@ -1,5 +1,7 @@
 """Small Home Assistant Ingress server; no public LAN management API."""
 import hmac
+import ipaddress
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -11,6 +13,8 @@ import sys
 import threading
 import time
 from urllib.parse import urlsplit
+from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
+from run import validate_options
 
 ROOT = Path(__file__).parent
 PORT = 18790
@@ -22,6 +26,76 @@ OPTIONS = {}
 STATUS = Path("/tmp/ziot/status.json")
 SCAN_CACHE = {}
 SCAN_AT = 0.0
+PENDING = False
+EDITABLE = ("server_ip", "camera_ip", "camera_uid", "rtsp_password")
+
+def suggested_ip():
+    # UDP connect chooses a local route without transmitting a packet.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("192.0.2.1", 9))
+            addr = ipaddress.IPv4Address(sock.getsockname()[0])
+            if not (addr.is_loopback or addr.is_unspecified or addr.is_link_local
+                    or addr in ipaddress.IPv4Network("172.30.32.0/23")):
+                return str(addr)
+    except OSError:
+        pass
+    return ""
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+def supervisor(path, data=None):
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        raise RuntimeError("API Supervisor indisponible.")
+    headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+    req = Request("http://supervisor/addons/self/" + path,
+                  data=json.dumps(data).encode() if data is not None else None,
+                  headers=headers)
+    # No proxies or redirects: the token must only reach the local Supervisor.
+    opener = build_opener(ProxyHandler({}), NoRedirect())
+    try:
+        with opener.open(req, timeout=8) as response:
+            result = json.loads(response.read(1048576))
+        if result.get("result") != "ok":
+            raise ValueError()
+        return result.get("data")
+    except (OSError, ValueError, AttributeError):
+        raise RuntimeError("Enregistrement Supervisor impossible. Utiliser l'onglet Configuration du module.") from None
+
+def save_options(data):
+    global PENDING
+    if set(data) - set(EDITABLE):
+        raise ValueError("Champs inconnus.")
+    if any(not isinstance(value, str) for value in data.values()):
+        raise ValueError("Parametres invalides.")
+    current = supervisor("options/config")
+    info = supervisor("info")
+    raw = info.get("options") if isinstance(info,dict) else None
+    if not isinstance(current, dict) or not isinstance(raw,dict):
+        raise RuntimeError("Configuration Supervisor indisponible.")
+    for key in EDITABLE:
+        if key in data and (key != "rtsp_password" or data[key]):
+            current[key] = data[key].strip() if key != "rtsp_password" else data[key]
+            raw[key] = current[key]
+    if len(current.get("rtsp_password", "")) > 128:
+        raise ValueError("Mot de passe RTSP trop long (128 caracteres maximum).")
+    # Camera IP may still be unknown before Bluetooth provisioning.
+    validate_options(current, allow_missing_camera=True)
+    supervisor("options", {"options": raw})
+    PENDING = True
+    return {"message":"Parametres enregistres dans Home Assistant. Redemarrer le module pour les appliquer."}
+
+def can_provision():
+    if PENDING:
+        return False
+    try:
+        validate_options(OPTIONS, allow_missing_camera=True)
+        return True
+    except (ValueError, KeyError, TypeError, OSError):
+        return False
 
 def public_config():
     return {k: OPTIONS[k] for k in (
@@ -32,12 +106,14 @@ def current_status():
     try:
         status = json.loads(STATUS.read_text())
         age = time.time() - status["at"]
-        if age < 15 and age >= 0:
-            return {"active":bool(status.get("active")), "frames":status.get("frames",0),
-                    "age":round(age,1)}
+        state = status.get("state","waiting")
+        active = bool(status.get("active")) and 0 <= age < 15
+        return {"active":active, "frames":status.get("frames",0) if active else 0,
+                "age":round(age,1), "state":state if active or state!="running" else "waiting",
+                "message":status.get("message","")}
     except (OSError,ValueError,KeyError,TypeError):
         pass
-    return {"active":False,"frames":0,"age":None}
+    return {"active":False,"frames":0,"age":None,"state":"waiting","message":""}
 
 def call_worker(req):
     # Password travels over stdin only. Worker output is deliberately metadata-only.
@@ -93,7 +169,9 @@ class Handler(BaseHTTPRequestHandler):
             data = (ROOT/"dashboard.html").read_text().replace("__NONCE__",nonce).replace("__TOKEN__",TOKEN)
             self.send_data(200,data.encode(), "text/html; charset=utf-8",nonce)
         elif path == "/api/status":
-            self.reply(200,{"config":public_config(),"stream":current_status(),"busy":LOCK.locked()})
+            self.reply(200,{"config":public_config(),"stream":current_status(),"busy":LOCK.locked(),
+                "suggested_ip":suggested_ip(),"can_provision":can_provision(),"pending":PENDING,
+                "has_password":len(OPTIONS.get("rtsp_password",""))>=8})
         else: self.reply(404,{"error":"Page inconnue."})
 
     def do_POST(self):
@@ -102,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(self.headers.get("X-Ziot-Token",""),TOKEN):
             self.reply(403,{"error":"Session expiree. Recharger la page."}); return
         path = urlsplit(self.path).path
-        if path not in ("/api/scan","/api/provision"):
+        if path not in ("/api/scan","/api/provision","/api/configure"):
             self.reply(404,{"error":"Operation inconnue."}); return
         if self.headers.get("Content-Type","").split(";")[0] != "application/json":
             self.reply(415,{"error":"Requete JSON requise."}); return
@@ -116,12 +194,22 @@ class Handler(BaseHTTPRequestHandler):
         if not LOCK.acquire(blocking=False):
             self.reply(409,{"error":"Une operation Bluetooth est deja en cours."}); return
         try:
+            if path == "/api/configure":
+                try:
+                    self.reply(200,save_options(data))
+                except (ValueError,RuntimeError) as exc:
+                    self.reply(400,{"error":str(exc)})
+                except (KeyError,TypeError):
+                    self.reply(400,{"error":"Configuration incomplete; verifier les options Home Assistant."})
+                return
             if path == "/api/scan":
                 SCAN_CACHE = {}
                 response = call_worker({"operation":"scan"})
                 SCAN_CACHE = {d["address"].upper():d for d in response.get("devices",[])}
                 SCAN_AT = time.monotonic()
             else:
+                if not can_provision():
+                    self.reply(400,{"error":"Enregistrer la configuration puis redemarrer le module avant l'appairage."}); return
                 mac = data.get("address")
                 ssid = data.get("ssid")
                 pw = data.get("password")
@@ -147,7 +235,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global OPTIONS
-    OPTIONS = json.loads(Path("/data/options.json").read_text())
+    try:
+        OPTIONS = json.loads(Path("/data/options.json").read_text())
+    except (OSError,ValueError):
+        OPTIONS = {}
     for k,v in (("output_fps",5),("output_resolution","native"),("encoder_threads",1)):
         OPTIONS.setdefault(k,v)
     # Host networking is required for the existing gateway. Restrict HTTP by

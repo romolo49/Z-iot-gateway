@@ -26,8 +26,24 @@ footer.footer{text-align:center;margin-top:24px}
 </style>
 </head>
 <body><main>
-<header><div><h1>Z-IOT Gateway</h1><div class="muted">Passerelle locale • Projet de Romuald HAMARD</div></div><span class="version">v1.0.1</span></header>
+<header><div><h1>Z-IOT Gateway</h1><div class="muted">Passerelle locale • Projet de Romuald HAMARD</div></div><span class="version">v1.0.2</span></header>
 <div class="grid">
+<section class="panel full">
+<h2>Configuration de la passerelle</h2>
+<p class="muted">Renseigner le serveur Home Assistant et l’identifiant caméra. Si l’adresse IP de la caméra est inconnue, la laisser vide jusqu’à son apparition sur le routeur. Les autres paramètres restent dans l’onglet Configuration de Home Assistant.</p>
+<div id="setupNotice" class="notice" role="status"></div>
+<form id="settings">
+<div class="split">
+<div><label for="cfgServer">Adresse IPv4 de Home Assistant</label><input id="cfgServer" required autocomplete="off" placeholder="192.168.x.x"><button type="button" class="secondary" id="useIp" disabled>Utiliser l’adresse détectée</button><p class="muted" id="ipHint"></p></div>
+<div><label for="cfgCamera">Adresse IPv4 de la caméra</label><input id="cfgCamera" autocomplete="off" placeholder="À renseigner après connexion si inconnue"></div>
+<div><label for="cfgUid">Identifiant caméra (12 chiffres)</label><input id="cfgUid" required pattern="[0-9]{12}" inputmode="numeric" maxlength="12" placeholder="Sélectionner une caméra Bluetooth"></div>
+<div><label for="cfgPassword">Mot de passe RTSP</label><input id="cfgPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="8 caractères minimum"></div>
+</div>
+<div class="buttons"><button id="saveSettings" type="submit" disabled>Enregistrer dans Home Assistant</button></div>
+<p class="muted">Après l’enregistrement, redémarrer uniquement ce module. Le Wi-Fi de la caméra ne sera modifié que par la commande d’appairage ci-dessous.</p>
+<div id="settingsResult" class="notice" role="status"></div>
+</form>
+</section>
 <section class="panel">
 <h2>Passerelle vidéo</h2>
 <div id="stream" class="status" role="status"><span class="dot"></span><span id="streamText">Vérification…</span></div>
@@ -62,17 +78,19 @@ footer.footer{text-align:center;margin-top:24px}
 </form>
 <div id="result" class="notice" role="status"></div>
 </section>
-</div><footer class="muted footer">Z-IOT Gateway 1.0.1 · Romuald HAMARD · Projet indépendant</footer></main>
+</div><footer class="muted footer">Z-IOT Gateway 1.0.2 · Romuald HAMARD · Projet indépendant</footer></main>
 <script nonce="__NONCE__">
 "use strict";
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name=ziot-token]').content;
-let cfg=null, devices=[], selected=null, busy=false, serverBusy=false;
+let cfg=null, devices=[], selected=null, busy=false, serverBusy=false, canProvision=false, pending=false, suggestion="", initialized=false;
 const put=(id,t)=>{$(id).textContent=t;};
 function notify(id,text,error=false){put(id,text);$(id).classList.toggle("error",error);}
 function buttons(){
  $("scan").disabled=busy||serverBusy||!cfg;
- $("send").disabled=busy||serverBusy||!cfg||!selected||selected.uid!==cfg.camera_uid||!$("confirm").checked;
+ $("send").disabled=busy||serverBusy||!canProvision||!cfg||!selected||selected.uid!==cfg.camera_uid||!$("confirm").checked;
+ $("saveSettings").disabled=busy||serverBusy||!cfg||pending;
+ $("useIp").disabled=!suggestion;
 }
 async function request(path,data){
  const opts=data===undefined?{cache:"no-store"}:{method:"POST",headers:{"Content-Type":"application/json","X-Ziot-Token":token},body:JSON.stringify(data),cache:"no-store"};
@@ -83,14 +101,26 @@ async function request(path,data){
 async function refresh(){
  try{
   const data=await request("status");cfg=data.config;serverBusy=data.busy;
-  const stream=data.stream;$("stream").classList.toggle("active",stream.active);
-  put("streamText",stream.active?"Flux vidéo actif":"En attente d’images");
+  canProvision=data.can_provision;pending=data.pending;suggestion=data.suggested_ip||"";
+  if(!initialized){
+    const fresh=!cfg.camera_uid||cfg.camera_uid==="000000000000";
+    $("cfgServer").value=(fresh&&suggestion)?suggestion:(cfg.server_ip||suggestion);
+    $("cfgCamera").value=(fresh&&cfg.camera_ip==="192.168.10.50")?"":(cfg.camera_ip||"");
+    $("cfgUid").value=fresh?"":cfg.camera_uid;
+    $("cfgPassword").required=!data.has_password;
+    if(data.has_password)$("cfgPassword").placeholder="Laisser vide pour conserver le mot de passe";
+    initialized=true;
+  }
+  put("ipHint",suggestion?"Adresse suggérée : "+suggestion+" (à vérifier)":"Détection indisponible : saisir l’adresse manuellement.");
+  const stream=data.stream;
+  notify("setupNotice",pending?"Paramètres enregistrés. Redémarrer le module Home Assistant.":(stream.message||""),!pending&&(stream.state==="setup"||stream.state==="error"));$("stream").classList.toggle("active",stream.active);
+  put("streamText",stream.active?"Flux vidéo actif":stream.state==="setup"?"Configuration requise":stream.state==="error"?"Passerelle indisponible":"En attente d’images");
   put("camIp",cfg.camera_ip);put("uid",cfg.camera_uid);put("serverIp",cfg.server_ip);put("port","TCP "+cfg.signaling_port);
   put("video",(cfg.output_fps||"Native")+" FPS • "+cfg.output_resolution);put("threads",cfg.encoder_threads+" thread(s)");
   put("audio",cfg.audio?"Activé":"Désactivé");put("frames",stream.active?stream.frames+" images encodées":"");
   $("endpoint").value=cfg.server_ip+":"+cfg.signaling_port;
   put("rtsp","rtsp://"+cfg.rtsp_user+":MOT_DE_PASSE@"+cfg.server_ip+":"+cfg.rtsp_port+"/ziot");
- }catch(e){put("streamText","Interface indisponible");$("stream").classList.remove("active");}
+ }catch(e){cfg=null;canProvision=false;put("streamText","Interface indisponible");$("stream").classList.remove("active");}
  buttons();
 }
 function renderDevices(){
@@ -99,11 +129,11 @@ function renderDevices(){
   const b=document.createElement("button");b.type="button";b.className="device";
   if(selected&&dev.address===selected.address)b.classList.add("selected");
   const box=document.createElement("span");const name=document.createElement("span");name.textContent=dev.name;
-  const mac=document.createElement("span");mac.className="muted";mac.textContent=dev.address+(dev.uid!==cfg.camera_uid?" — autre caméra":"");
+  const mac=document.createElement("span");mac.className="muted";mac.textContent=dev.address+(dev.uid!==cfg.camera_uid?" — à configurer avant appairage":"");
   box.append(name,mac);const sig=document.createElement("span");sig.className="signal";
   sig.textContent=dev.rssi===null?"Signal inconnu":dev.rssi+" dBm";
-  b.append(box,sig);b.disabled=dev.uid!==cfg.camera_uid;
-  b.addEventListener("click",()=>{selected=dev;$("confirm").checked=false;renderDevices();buttons();});
+  b.append(box,sig);
+  b.addEventListener("click",()=>{selected=dev;$("cfgUid").value=dev.uid;$("confirm").checked=false;renderDevices();buttons();});
   list.append(b);
  }
 }
@@ -112,12 +142,22 @@ $("scan").addEventListener("click",async()=>{
  notify("result","");notify("scanInfo","Recherche Bluetooth en cours…");
  try {
   const d=await request("scan",{});devices=d.devices;renderDevices();
-  notify("scanInfo",devices.length?devices.length+" caméra(s) détectée(s). Sélectionner la caméra configurée dans le module.":"Aucune caméra trouvée. Vérifier le mode Bluetooth.");
+  notify("scanInfo",devices.length?devices.length+" caméra(s) détectée(s). Sélectionner une caméra pour remplir son identifiant ; enregistrer et redémarrer si nécessaire.":"Aucune caméra trouvée. Vérifier le mode Bluetooth.");
  }catch(e){notify("scanInfo",e.message,true);}finally{busy=false;await refresh();}
+});
+$("useIp").addEventListener("click",()=>{$("cfgServer").value=suggestion;});
+$("settings").addEventListener("submit",async e=>{
+ e.preventDefault();if(busy||pending)return;
+ busy=true;buttons();notify("settingsResult","Enregistrement…");
+ try{
+  const result=await request("configure",{server_ip:$("cfgServer").value,camera_ip:$("cfgCamera").value,camera_uid:$("cfgUid").value,rtsp_password:$("cfgPassword").value});
+  pending=true;$("cfgPassword").value="";notify("settingsResult",result.message);
+ }catch(e){notify("settingsResult",e.message,true);}
+ finally{busy=false;await refresh();}
 });
 $("confirm").addEventListener("change",buttons);
 $("provision").addEventListener("submit",async e=>{
- e.preventDefault();if(!selected||!$("confirm").checked||busy)return;
+ e.preventDefault();if(!selected||!canProvision||selected.uid!==cfg.camera_uid||!$("confirm").checked||busy)return;
  busy=true;buttons();notify("result","Envoi Bluetooth en cours. Cela peut prendre une minute…");
  let pw=$("wifiPassword").value;
  try{

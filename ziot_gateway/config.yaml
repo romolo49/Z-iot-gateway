@@ -1,7 +1,7 @@
 name: Z-IOT Gateway
-version: "1.0.1"
+version: "1.0.2"
 slug: ziot_gateway
-url: "https://github.com/romolo49/ziot-gateway"
+url: "https://github.com/romolo49/Z-iot-gateway"
 description: "Passerelle locale Z-IOT CAM vers RTSP H.264/AAC. Projet de Romuald HAMARD."
 arch:
   - aarch64
@@ -17,9 +17,9 @@ panel_icon: mdi:cctv
 panel_title: Z-IOT Gateway
 panel_admin: true
 options:
-  server_ip: "192.168.10.10"
-  camera_ip: "192.168.10.50"
-  camera_uid: "000000000000"
+  server_ip: ""
+  camera_ip: ""
+  camera_uid: ""
   signaling_port: 18882
   stun_port: 18883
   rtp_port: 18884

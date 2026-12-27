@@ -1,5 +1,12 @@
 # Historique
 
+## 1.0.2 — Configuration initiale
+- Ingress démarre avant la validation des paramètres et reste accessible en cas de configuration incomplète ou d’échec du moteur.
+- Assistant Web : IP de Home Assistant suggérée (à vérifier), sélection UID par scan Bluetooth, saisie du mot de passe RTSP et enregistrement via le Supervisor sans permission supplémentaire. Redémarrage manuel pour appliquer.
+- IP caméra facultative avant l’appairage ; renseigner ensuite son adresse DHCP. Les nouveaux paramètres par défaut sont vides.
+- Vérification de l’IP locale et du port Ingress réservé ; plus de boucle de redémarrage en cas de configuration incomplète.
+- Protocole, codecs, paramètres audio/vidéo inchangés. Tests unitaires locaux ; validation HA OS et caméra encore requise.
+
 ## 1.0.1 — 27 décembre 2026
 Première édition publique proposée sous MIT.
 - Dépôt Home Assistant installable via la boutique, métadonnées et lien de documentation.

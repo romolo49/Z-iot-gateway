@@ -1,4 +1,4 @@
-# Z-IOT Gateway — English installation and operations guide (1.0.1)
+# Z-IOT Gateway — English installation and operations guide (1.0.2)
 
 **Romuald HAMARD** — project initiator, requirements, hardware investigation and field validation. Development and documentation assisted by ChatGPT. MIT license, independent community project.
 
@@ -6,16 +6,16 @@
 
 The stock camera initiates a connection to a local signaling server. The gateway replies to signaling and STUN, relays RTP JPEG (payload 26) and PCMU audio (payload 0) to FFmpeg on loopback, and converts them to H.264 and AAC. MediaMTX hosts the authenticated RTSP output. The Home Assistant Ingress interface uses the host BlueZ D-Bus service for BLE provisioning on demand. No vendor firmware is modified or distributed.
 
-The A9 TXW817_D_V1.0.1.37 was reported working on Raspberry Pi 5 / Home Assistant OS with version 0.6 by Romuald HAMARD. 1.0 and 1.0.1 have local unit checks; physical regression testing is pending. Other A9/X5 clones may use incompatible hardware or protocols. One active camera per instance; multiple BLE advertisements can be discovered. ARM64 and AMD64 are declared in the manifest, not both hardware-tested.
+The A9 TXW817_D_V1.0.1.37 was reported working on Raspberry Pi 5 / Home Assistant OS with version 0.6 by Romuald HAMARD. 1.0 through 1.0.2 have local unit checks; physical regression testing is pending. Other A9/X5 clones may use incompatible hardware or protocols. One active camera per instance; multiple BLE advertisements can be discovered. ARM64 and AMD64 are declared in the manifest, not both hardware-tested.
 
 ## 2. Install
 
 Requirements: Home Assistant OS with Apps/Add-ons, a supported local network, camera Wi-Fi (typically 2.4 GHz), known HA LAN IPv4, Internet access for the container build, local BlueZ adapter if provisioning. Do not expose app ports externally.
 
 1. In Home Assistant open Settings → Apps (Add-ons) → App store → ⋮ → Repositories.
-2. Add `https://github.com/romolo49/ziot-gateway`; install Z-IOT Gateway.
-3. Set the real `server_ip`, `camera_ip`, `camera_uid` and your RTSP password (8+ characters). The values shipped in the manifest are demonstration values.
-4. Save and start. Open the logs and Web UI. Enable “Show in sidebar” if desired.
+2. Add `https://github.com/romolo49/Z-iot-gateway`; install Z-IOT Gateway.
+3. Start the app and open its Web UI even before configuration. Confirm the suggested HA IP, enter/select the camera UID, and set your RTSP password (8+ characters). Leave the camera IP empty if not known yet.
+4. Save via the UI and restart this app to apply. If the Supervisor save fails, use the app Configuration tab. Enable “Show in sidebar” if desired.
 5. Provision only if necessary. Test the RTSP stream before configuring clients.
 
 For local installation instead, extract and copy the app folder `ziot_gateway` under the Samba `local_apps` share (older installations may call it `addons`). Reload the store and install the local app.
@@ -28,7 +28,7 @@ Repository installation may produce a separate app. Write down or back up your e
 
 1. Place the camera in its own BLE configuration mode, as documented for that camera. Close the Android app or nRF Connect.
 2. Open the app Web UI, then **Rechercher** (Scan). Select a detected ZIOTA_ advertisement with the UID matching `camera_uid`.
-3. If you do not know the UID, scan with the demonstration UID, read the 12-digit number, set `camera_uid` in the app options, save and restart. Only the matching UID can be provisioned.
+3. If the UID is unknown, select the device to fill the setup form, save and restart. Only the matching configured UID can be provisioned; if needed, scan again after restart.
 4. Enter the Wi-Fi SSID and password; the server IP and signaling port come from the app options. Set UTC offset (UTC+1 for France in winter, +2 in summer).
 5. Confirm the change and click **Envoyer les paramètres** (Send settings). This overwrites the Wi-Fi and server saved in the selected camera. A disconnect at the final write may be normal but is not evidence that setup succeeded.
 6. Check the router/DHCP lease and the returning video stream. Update `camera_ip` and restart the app if the IP has changed.
@@ -41,7 +41,7 @@ Wi-Fi credentials are passed in memory and not stored or logged by the UI. The h
 |---|---|---|
 | server_ip | 192.168.10.10 | HA LAN IPv4 (change) |
 | camera_ip | 192.168.10.50 | Camera LAN IPv4 (change) |
-| camera_uid | 000000000000 | 12-digit real UID (change) |
+| camera_uid | empty | 12-digit real UID (change) |
 | signaling_port | 18882 | TCP signaling |
 | stun_port | 18883 | UDP STUN |
 | rtp_port | 18884 | UDP RTP inbound |
@@ -120,7 +120,7 @@ Rollback: stop the new app, restore the previous local files/configuration if ne
 
 ## 8. Validation, credits and license
 
-**Romuald HAMARD** — project initiative and real-world tests. ChatGPT helped develop the gateway and documentation. Seven local tests cover BLE frame construction/validation, signaling parsing, STUN, MediaMTX config, FFmpeg output arguments and socket reuse. No physical 1.0.1 test represented as passed.
+**Romuald HAMARD** — project initiative and real-world tests. ChatGPT helped develop the gateway and documentation. Twenty local tests (including first-run checks) cover BLE frame construction/validation, signaling parsing, STUN, MediaMTX config, FFmpeg output arguments and socket reuse. No physical 1.0.2 test represented as passed.
 
 - [Open ZIOT by franciszekzak: protocol documentation](https://github.com/franciszekzak/open-ziot/blob/main/docs/protocol.md)
 - [Home Assistant app repositories](https://contributors.home-assistant.io/apps/guides/repository/)
