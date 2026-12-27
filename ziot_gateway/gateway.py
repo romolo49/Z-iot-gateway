@@ -121,7 +121,7 @@ def main():
         last_request = time.monotonic()
         if send(0x9003,padded(20)+u16(args.rtp_port)):
             send(0x8005)
-    log("=== Z-IOT Gateway - moteur local V1.0.2 ===")
+    log("=== Z-IOT Gateway - moteur local V1.0.3 ===")
     log("Serveur :",args.server,"; camera :",args.camera)
     log("TCP/STUN/RTP :",args.tcp_port,args.stun_port,args.rtp_port)
     log("Relais local : video",args.video_port,"audio",args.audio_port)

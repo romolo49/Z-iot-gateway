@@ -1,5 +1,5 @@
 name: Z-IOT Gateway
-version: "1.0.2"
+version: "1.0.3"
 slug: ziot_gateway
 url: "https://github.com/romolo49/Z-iot-gateway"
 description: "Passerelle locale Z-IOT CAM vers RTSP H.264/AAC. Projet de Romuald HAMARD."

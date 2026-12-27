@@ -1,5 +1,11 @@
 # Historique
 
+## 1.0.3 — Compatibilité Bluetooth
+- Recherche GATT étendue (22 secondes), prise en charge des écritures avec ou sans réponse selon les flags BlueZ et des notifications/indications.
+- Repli sur la hiérarchie des chemins d’objets en l’absence de propriété parent ; correspondances strictes des UUID, sans écriture sur un autre appareil.
+- Diagnostic des services, UUID, flags et état de résolution GATT en cas d’échec ; aucun contenu des caractéristiques ni identifiant Wi-Fi/mot de passe dans le diagnostic.
+- 31 tests locaux réussis ; validation physique BLE encore nécessaire.
+
 ## 1.0.2 — Configuration initiale
 - Ingress démarre avant la validation des paramètres et reste accessible en cas de configuration incomplète ou d’échec du moteur.
 - Assistant Web : IP de Home Assistant suggérée (à vérifier), sélection UID par scan Bluetooth, saisie du mot de passe RTSP et enregistrement via le Supervisor sans permission supplémentaire. Redémarrage manuel pour appliquer.

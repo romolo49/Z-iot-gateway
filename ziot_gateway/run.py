@@ -154,7 +154,7 @@ def run_gateway(o):
     publish_status(state="starting")
 
     try:
-        log("=== Z-IOT Gateway Home Assistant V1.0.2 ===")
+        log("=== Z-IOT Gateway Home Assistant V1.0.3 ===")
         log("Projet initie par Romuald HAMARD - passerelle independante")
         log("Video:", o["output_fps"] or "native", "fps;", o["output_resolution"], "; encodeur threads:", o["encoder_threads"], "; audio:", o["audio"])
         log("Camera:",o["camera_ip"],"; serveur:",o["server_ip"])

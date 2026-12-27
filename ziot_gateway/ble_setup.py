@@ -42,6 +42,57 @@ def validate_target(mac, uid):
     if not re.fullmatch(r"[0-9]{12}", uid):
         raise ValueError("Identifiant camera invalide.")
 
+def gatt_snapshot(objects, device_path):
+    """Match only the selected peripheral and its documented GATT UUIDs.
+
+    BlueZ exports remote services below the device object path. Use this
+    hierarchy when an optional parent property is absent, never when it
+    explicitly names a different object.
+    """
+    dev = objects.get(device_path, {}).get(DEVICE, {})
+    services = {}
+    for p, obj in objects.items():
+        path = str(p)
+        service = obj.get(SERVICE)
+        if service is None or not path.startswith(device_path + "/"):
+            continue
+        parent = str(service.get("Device", ""))
+        if parent and parent != device_path:
+            continue
+        services[path] = str(service.get("UUID", "")).lower()
+    chars = []
+    writes, notifications = [], []
+    for p, obj in objects.items():
+        path = str(p)
+        char = obj.get(CHAR)
+        if char is None or not path.startswith(device_path + "/"):
+            continue
+        parent = str(char.get("Service", "")) or path.rsplit("/", 1)[0]
+        if parent not in services or not path.startswith(parent + "/"):
+            continue
+        uuid = str(char.get("UUID", "")).lower()
+        flags = {str(f).lower() for f in char.get("Flags", [])}
+        chars.append((uuid, sorted(flags)))
+        if services[parent] != UUID_SERVICE:
+            continue
+        if uuid == UUID_WRITE:
+            if "write" in flags:
+                writes.append((path, "request"))
+            elif "write-without-response" in flags:
+                writes.append((path, "command"))
+        if uuid == UUID_NOTIFY and flags.intersection({"notify","indicate"}):
+            notifications.append(path)
+    # Refuse ambiguous duplicate characteristics rather than guessing.
+    target = (writes[0][0], notifications[0], writes[0][1]) if len(writes)==1 and len(notifications)==1 and writes[0][0].rsplit("/",1)[0]==notifications[0].rsplit("/",1)[0] else None
+    # Only UUIDs/flags associated with the selected device; never characteristic values.
+    def safe_uuid(value):
+        return value if re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",value) else "UUID inconnu"
+    known_flags = {"read","write","write-without-response","notify","indicate","encrypt-read","encrypt-write","encrypt-authenticated-write","encrypt-authenticated-read","authenticated-signed-writes","reliable-write","broadcast","writable-auxiliaries"}
+    detail = "connecte=" + str(bool(dev.get("Connected"))) + ", services resolus=" + str(bool(dev.get("ServicesResolved")))
+    detail += "; services: " + (", ".join(safe_uuid(v) for v in list(services.values())[:12]) or "aucun")
+    detail += "; caracteristiques: " + (", ".join(safe_uuid(u)+" ["+"/".join(f for f in flags if f in known_flags)+"]" for u,flags in chars[:20]) or "aucune")
+    return target, bool(dev.get("Connected")), bool(dev.get("ServicesResolved")), detail
+
 class BlueZ:
     def __init__(self):
         # Imports are deferred so tests and the web interface do not require radio access.
@@ -129,26 +180,28 @@ class BlueZ:
         try:
             dev.Connect(timeout=18)
             connected = True
-            end = time.monotonic()+12
-            write_path = None
+            end = time.monotonic()+22
+            target = None
+            previous = None
+            stable_since = None
+            detail = "Aucun objet GATT."
             while time.monotonic() < end:
-                objects = self.objects()
-                service_paths = {str(p) for p, obj in objects.items()
-                    if SERVICE in obj and str(obj[SERVICE].get("Device", "")) == path
-                    and str(obj[SERVICE].get("UUID", "")).lower() == UUID_SERVICE}
-                if objects.get(path, {}).get(DEVICE, {}).get("ServicesResolved", False):
-                    for p, obj in objects.items():
-                        char = obj.get(CHAR, {})
-                        if str(char.get("Service", "")) not in service_paths:
-                            continue
-                        uuid = str(char.get("UUID", "")).lower()
-                        flags = list(char.get("Flags", []))
-                        if uuid == UUID_WRITE and "write" in flags: write_path = str(p)
-                        if uuid == UUID_NOTIFY and "notify" in flags: notify = str(p)
-                    if write_path and notify: break
-                self.pump(0.25)
-            if not write_path or not notify:
-                raise SetupError("Service GATT Z-IOT incomplet ou incompatible. Aucun parametre envoye.")
+                candidate, linked, resolved, detail = gatt_snapshot(self.objects(),path)
+                if candidate and linked:
+                    if candidate != previous:
+                        previous, stable_since = candidate, time.monotonic()
+                    # Some BlueZ versions expose complete GATT objects before
+                    # ServicesResolved changes. Accept only an exact, stable
+                    # match on the connected camera, never on a different device.
+                    if resolved or time.monotonic()-stable_since >= 3:
+                        target = candidate
+                        break
+                else:
+                    previous, stable_since = None, None
+                self.pump(0.35)
+            if not target:
+                raise SetupError("Service GATT Z-IOT incomplet ou incompatible. Aucun parametre envoye. Diagnostic : "+detail)
+            write_path, notify, write_type = target
             write = self.iface(write_path, CHAR)
             notify_iface = self.iface(notify, CHAR)
             match = self.bus.add_signal_receiver(signal_changed, signal_name="PropertiesChanged",
@@ -159,17 +212,18 @@ class BlueZ:
             for i, chunk in enumerate(chunks):
                 try:
                     write.WriteValue(self.dbus.Array(chunk, signature="y"),
-                        self.dbus.Dictionary({"type":self.dbus.String("request")}, signature="sv"), timeout=5)
+                        self.dbus.Dictionary({"type":self.dbus.String(write_type)}, signature="sv"), timeout=5)
                     count += 1
-                except self.dbus.DBusException:
+                except self.dbus.DBusException as exc:
+                    name = exc.get_dbus_name() or "Erreur BlueZ"
                     if i == len(chunks)-1:
                         return {"result":"uncertain", "written":count,"total":len(chunks),
-                            "message":"Derniere ecriture non confirmee. Verifier le retour du flux avant de recommencer."}
-                    raise SetupError("Transmission BLE interrompue avant la fin. Verifier la camera et son mode configuration.")
+                            "message":"Derniere ecriture non confirmee ("+name+"). Verifier le retour du flux avant de recommencer."}
+                    raise SetupError(f"Transmission BLE interrompue au bloc {i+1}/{len(chunks)} ({name}, mode {write_type}). Verifier la camera et son mode configuration.")
                 self.pump(0.15)
             self.pump(1.0)
             return {"result":"sent","written":count,"total":len(chunks),"notifications":len(notifications),
-                    "message":"Parametres transmis. Attendre la reconnexion Wi-Fi et verifier le flux. Ce n'est pas une confirmation de configuration."}
+                    "message":"Parametres transmis (mode "+write_type+"). Attendre la reconnexion Wi-Fi et verifier le flux. Ce n'est pas une confirmation de configuration."}
         finally:
             if notified:
                 try: notify_iface.StopNotify(timeout=2)
